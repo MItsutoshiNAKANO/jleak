@@ -22,6 +22,7 @@ import java.util.concurrent.TimeoutException;
 public class FindLeaks implements AutoCloseable {
   static final long PROCESS_TERMINATION_TIMEOUT_MILLIS = 200;
   static final long PROCESS_COMPLETION_TIMEOUT_MILLIS = 2000;
+  static final long STDIN_CLOSE_TIMEOUT_MILLIS = 200;
   static final long EXECUTOR_TERMINATION_TIMEOUT_MILLIS = 2000;
   static final long STREAM_READ_TIMEOUT_MILLIS = 2000;
 
@@ -47,23 +48,6 @@ public class FindLeaks implements AutoCloseable {
         e.printStackTrace();
       }
       return null;
-    }
-  }
-
-  static class StreamCloser implements Runnable {
-    final private OutputStream outputStream;
-
-    StreamCloser(OutputStream outputStream) {
-      this.outputStream = outputStream;
-    }
-
-    @Override
-    public void run() {
-      try {
-        outputStream.close();
-      } catch (IOException e) {
-        e.printStackTrace();
-      }
     }
   }
 
@@ -124,7 +108,34 @@ public class FindLeaks implements AutoCloseable {
         InputStream errStream = process.getErrorStream();
         InputStream inputStream = process.getInputStream()
       ) {
-        executor.execute(new StreamCloser(outputStream));
+        Future<?> stdinClose = executor.submit(new Callable<Void>() {
+          @Override
+          public Void call() throws IOException {
+            outputStream.close();
+            return null;
+          }
+        });
+        try {
+          stdinClose.get(STDIN_CLOSE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+          stdinClose.cancel(true);
+          process.destroyForcibly();
+          if (process.waitFor(PROCESS_TERMINATION_TIMEOUT_MILLIS,
+            TimeUnit.MILLISECONDS) == false) {
+            System.err.println(
+              "process still alive after stdin close timeout force termination: "
+              + processIdentity(process)
+            );
+            logThreadDumpHint("stdin close timeout diagnostics");
+          }
+          throw new IOException("stdin close timeout: " + processIdentity(process), e);
+        } catch (ExecutionException e) {
+          Throwable cause = e.getCause();
+          if (cause instanceof IOException) {
+            throw (IOException) cause;
+          }
+          throw new IOException("stdin close failed: " + processIdentity(process), cause);
+        }
         Future<String> out = executor.submit(new StreamEater(inputStream));
         Future<String> err = executor.submit(new StreamEater(errStream));
         if (process.waitFor(PROCESS_COMPLETION_TIMEOUT_MILLIS,
@@ -237,7 +248,6 @@ public class FindLeaks implements AutoCloseable {
       for (long l = 0; l < Long.MAX_VALUE; l++) {
         String result = finder.runEcho(args);
         System.out.println(result);
-        Thread.sleep(1);
       }
     }
   }
