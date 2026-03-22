@@ -78,6 +78,35 @@ public class FindLeaks implements AutoCloseable {
     }
   }
 
+  /**
+   * Closes a process stdin stream.
+   */
+  static class StdinCloser implements Callable<Void> {
+    /** Stream to close. */
+    final private OutputStream outputStream;
+
+    /**
+     * Creates a closer task.
+     *
+     * @param outputStream process stdin stream
+     */
+    StdinCloser(OutputStream outputStream) {
+      this.outputStream = outputStream;
+    }
+
+    /**
+     * Closes the stream.
+     *
+     * @return null
+     * @throws IOException if close fails
+     */
+    @Override
+    public Void call() throws IOException {
+      outputStream.close();
+      return null;
+    }
+  }
+
   /** Executor for stdin close and stream read tasks. */
   ExecutorService executor = new ThreadPoolExecutor(2, 2,
     0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(256),
@@ -162,13 +191,7 @@ public class FindLeaks implements AutoCloseable {
         InputStream errStream = process.getErrorStream();
         InputStream inputStream = process.getInputStream()
       ) {
-        Future<?> stdinClose = executor.submit(new Callable<Void>() {
-          @Override
-          public Void call() throws IOException {
-            outputStream.close();
-            return null;
-          }
-        });
+        Future<?> stdinClose = executor.submit(new StdinCloser(outputStream));
         try {
           stdinClose.get(STDIN_CLOSE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
