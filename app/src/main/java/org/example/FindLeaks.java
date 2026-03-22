@@ -52,7 +52,7 @@ public class FindLeaks implements AutoCloseable {
     0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(256),
     new ThreadPoolExecutor.CallerRunsPolicy());
 
-  private void logExecutorState(String phase) {
+  void logExecutorState(String phase) {
     ThreadPoolExecutor threadPoolExecutor = (ThreadPoolExecutor) executor;
     System.err.println(
       phase
@@ -64,7 +64,7 @@ public class FindLeaks implements AutoCloseable {
     );
   }
 
-  private String processIdentity(Process process) {
+  String processIdentity(Process process) {
     StringBuilder identity = new StringBuilder(
       process.getClass().getName()
       + "@"
@@ -79,7 +79,7 @@ public class FindLeaks implements AutoCloseable {
     return identity.toString();
   }
 
-  private void logThreadDumpHint(String phase) {
+  void logThreadDumpHint(String phase) {
     String runtimeName = ManagementFactory.getRuntimeMXBean().getName();
     String pidHint = runtimeName;
     int separator = runtimeName.indexOf('@');
@@ -95,7 +95,7 @@ public class FindLeaks implements AutoCloseable {
     );
   }
 
-  public String runCommand(String[] args) throws IOException, InterruptedException {
+  String runCommand(String[] args) throws IOException, InterruptedException {
     ProcessBuilder processBuilder = new ProcessBuilder(Arrays.asList(args));
     Process  process = null;
     try {
@@ -265,7 +265,7 @@ public class FindLeaks implements AutoCloseable {
   }
 
   public static void main(String[] args)
-  throws InterruptedException, IOException, ExecutionException {
+  throws InterruptedException, IOException {
     if (args == null || args.length == 0) {
       args = new String[] { "curl", "-s", "file:///proc/uptime" };
     }
