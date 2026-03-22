@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.management.ManagementFactory;
+import java.util.Arrays;
 import java.util.Scanner;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Callable;
@@ -49,8 +50,25 @@ public class FindLeaks implements AutoCloseable {
     }
   }
 
+  static class StreamCloser implements Runnable {
+    final private OutputStream outputStream;
+
+    StreamCloser(OutputStream outputStream) {
+      this.outputStream = outputStream;
+    }
+
+    @Override
+    public void run() {
+      try {
+        outputStream.close();
+      } catch (IOException e) {
+        e.printStackTrace();
+      }
+    }
+  }
+
   ExecutorService executor = new ThreadPoolExecutor(2, 2,
-    0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(64),
+    0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(256),
     new ThreadPoolExecutor.CallerRunsPolicy());
 
   private void logExecutorState(String phase) {
@@ -96,8 +114,8 @@ public class FindLeaks implements AutoCloseable {
     );
   }
 
-  public String runEcho() throws IOException, InterruptedException, ExecutionException {
-    ProcessBuilder processBuilder = new ProcessBuilder("echo", "hello");
+  public String runEcho(String[] args) throws IOException, InterruptedException, ExecutionException {
+    ProcessBuilder processBuilder = new ProcessBuilder(Arrays.asList(args));
     Process  process = null;
     try {
       process = processBuilder.start();
@@ -106,6 +124,7 @@ public class FindLeaks implements AutoCloseable {
         InputStream errStream = process.getErrorStream();
         InputStream inputStream = process.getInputStream()
       ) {
+        executor.execute(new StreamCloser(outputStream));
         Future<String> out = executor.submit(new StreamEater(inputStream));
         Future<String> err = executor.submit(new StreamEater(errStream));
         if (process.waitFor(PROCESS_COMPLETION_TIMEOUT_MILLIS,
@@ -211,10 +230,14 @@ public class FindLeaks implements AutoCloseable {
 
   public static void main(String[] args)
   throws InterruptedException, IOException, ExecutionException {
+    if (args == null || args.length == 0) {
+      args = new String[] { "curl", "-s", "file:///proc/uptime" };
+    }
     try (FindLeaks finder = new FindLeaks()) {
       for (long l = 0; l < Long.MAX_VALUE; l++) {
-        finder.runEcho();
-        Thread.sleep(40);
+        String result = finder.runEcho(args);
+        System.out.println(result);
+        Thread.sleep(1);
       }
     }
   }
