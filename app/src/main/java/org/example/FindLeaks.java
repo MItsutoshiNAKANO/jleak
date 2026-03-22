@@ -37,7 +37,7 @@ public class FindLeaks implements AutoCloseable {
     public String call() throws IOException {
       try (
         BufferedInputStream bufferedInputStream = new BufferedInputStream(inputStream);
-        Scanner scanner = new Scanner(bufferedInputStream)
+        Scanner scanner = new Scanner(bufferedInputStream, "UTF-8")
       ) {
         StringBuilder builder = new StringBuilder();
         while (scanner.hasNextLine()) {
