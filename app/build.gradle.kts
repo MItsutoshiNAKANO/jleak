@@ -8,6 +8,8 @@
 plugins {
     // Apply the application plugin to add support for building a CLI application in Java.
     application
+    checkstyle
+    id("com.github.spotbugs") version "6.1.7"
 }
 
 repositories {
@@ -23,6 +25,27 @@ dependencies {
 
     // This dependency is used by the application.
     implementation(libs.guava)
+}
+
+checkstyle {
+    toolVersion = "8.45.1"
+    configFile = rootProject.file("config/checkstyle/checkstyle.xml")
+    isIgnoreFailures = false
+}
+
+spotbugs {
+    ignoreFailures = false
+    effort = com.github.spotbugs.snom.Effort.MAX
+    reportLevel = com.github.spotbugs.snom.Confidence.LOW
+}
+
+tasks.withType<com.github.spotbugs.snom.SpotBugsTask>().configureEach {
+}
+
+tasks.register("staticAnalysis") {
+    group = "verification"
+    description = "Runs Checkstyle and SpotBugs analysis tasks."
+    dependsOn("checkstyleMain", "spotbugsMain")
 }
 
 // Apply a specific Java toolchain to ease working on different environments.
