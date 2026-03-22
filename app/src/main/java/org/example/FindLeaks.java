@@ -34,7 +34,7 @@ public class FindLeaks implements AutoCloseable {
     }
 
     @Override
-    public String call() {
+    public String call() throws IOException {
       try (
         BufferedInputStream bufferedInputStream = new BufferedInputStream(inputStream);
         Scanner scanner = new Scanner(bufferedInputStream)
@@ -44,10 +44,7 @@ public class FindLeaks implements AutoCloseable {
           builder.append(scanner.nextLine());
         }
         return builder.toString();
-      } catch (IOException e) {
-        e.printStackTrace();
       }
-      return null;
     }
   }
 
