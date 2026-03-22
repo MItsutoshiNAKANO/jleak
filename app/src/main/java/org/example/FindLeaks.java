@@ -141,18 +141,46 @@ public class FindLeaks implements AutoCloseable {
             "process completion timeout: " + processIdentity(process)
           );
         }
+        final String errText;
         try {
-          System.err.print(err.get(STREAM_READ_TIMEOUT_MILLIS,
-            TimeUnit.MILLISECONDS));
+          errText = err.get(STREAM_READ_TIMEOUT_MILLIS,
+            TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+          out.cancel(true);
+          err.cancel(true);
+          throw new IOException(
+            "stderr read timeout after process completion: "
+            + processIdentity(process),
+            e
+          );
+        } catch (ExecutionException e) {
+          out.cancel(true);
+          err.cancel(true);
+          throw new IOException(
+            "stderr read failed after process completion: "
+            + processIdentity(process),
+            e.getCause() != null ? e.getCause() : e
+          );
+        }
+        System.err.print(errText);
+        try {
           return out.get(STREAM_READ_TIMEOUT_MILLIS,
             TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
           out.cancel(true);
           err.cancel(true);
           throw new IOException(
-            "stream read timeout after process completion: "
+            "stdout read timeout after process completion: "
             + processIdentity(process),
             e
+          );
+        } catch (ExecutionException e) {
+          out.cancel(true);
+          err.cancel(true);
+          throw new IOException(
+            "stdout read failed after process completion: "
+            + processIdentity(process),
+            e.getCause() != null ? e.getCause() : e
           );
         }
       }
