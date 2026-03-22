@@ -19,20 +19,50 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+/**
+ * Executes external commands with timeout and cleanup controls.
+ *
+ * <p>The implementation focuses on safe process shutdown and bounded
+ * background work.
+ */
 public class FindLeaks implements AutoCloseable {
+  /** Timeout for process termination checks in milliseconds. */
   static final long PROCESS_TERMINATION_TIMEOUT_MILLIS = 200;
+
+  /** Timeout for command completion in milliseconds. */
   static final long PROCESS_COMPLETION_TIMEOUT_MILLIS = 2000;
+
+  /** Timeout for closing child stdin in milliseconds. */
   static final long STDIN_CLOSE_TIMEOUT_MILLIS = 200;
+
+  /** Timeout for executor shutdown in milliseconds. */
   static final long EXECUTOR_TERMINATION_TIMEOUT_MILLIS = 2000;
+
+  /** Timeout for stdout and stderr reads in milliseconds. */
   static final long STREAM_READ_TIMEOUT_MILLIS = 2000;
 
+  /**
+   * Reads all text lines from one stream.
+   */
   static class StreamEater implements Callable<String> {
+    /** Input stream to read. */
     final private InputStream inputStream;
 
+    /**
+     * Creates a stream reader task.
+     *
+     * @param inputStream source stream from a child process
+     */
     StreamEater(InputStream inputStream) {
       this.inputStream = inputStream;
     }
 
+    /**
+     * Reads the full stream as UTF-8 text.
+     *
+     * @return all lines joined in one string
+     * @throws IOException if stream reading fails
+     */
     @Override
     public String call() throws IOException {
       try (
@@ -48,10 +78,16 @@ public class FindLeaks implements AutoCloseable {
     }
   }
 
+  /** Executor for stdin close and stream read tasks. */
   ExecutorService executor = new ThreadPoolExecutor(2, 2,
     0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(256),
     new ThreadPoolExecutor.CallerRunsPolicy());
 
+  /**
+   * Logs executor state for diagnostics.
+   *
+   * @param phase lifecycle label used in log output
+   */
   void logExecutorState(String phase) {
     ThreadPoolExecutor threadPoolExecutor = (ThreadPoolExecutor) executor;
     System.err.println(
@@ -64,6 +100,12 @@ public class FindLeaks implements AutoCloseable {
     );
   }
 
+  /**
+   * Returns a compact identity string for a process.
+   *
+   * @param process process instance
+   * @return identity with class, hash, and pid when available
+   */
   String processIdentity(Process process) {
     StringBuilder identity = new StringBuilder(
       process.getClass().getName()
@@ -79,6 +121,11 @@ public class FindLeaks implements AutoCloseable {
     return identity.toString();
   }
 
+  /**
+   * Logs thread dump hints for troubleshooting.
+   *
+   * @param phase context label included in the log
+   */
   void logThreadDumpHint(String phase) {
     String runtimeName = ManagementFactory.getRuntimeMXBean().getName();
     String pidHint = runtimeName;
@@ -95,6 +142,16 @@ public class FindLeaks implements AutoCloseable {
     );
   }
 
+  /**
+   * Runs one command and returns captured stdout.
+   *
+   * <p>Captured stderr is printed to the parent stderr stream.
+   *
+   * @param args command and arguments
+   * @return captured stdout text
+   * @throws IOException if process or stream operations fail
+   * @throws InterruptedException if the current thread is interrupted
+   */
   String runCommand(String[] args) throws IOException, InterruptedException {
     ProcessBuilder processBuilder = new ProcessBuilder(Arrays.asList(args));
     Process  process = null;
@@ -227,6 +284,11 @@ public class FindLeaks implements AutoCloseable {
     }
   }
 
+  /**
+   * Requests immediate executor shutdown.
+   *
+   * @throws InterruptedException if the current thread is interrupted
+   */
   void shutdownNow() throws InterruptedException {
     executor.shutdownNow();
     if (executor.awaitTermination(EXECUTOR_TERMINATION_TIMEOUT_MILLIS,
@@ -237,6 +299,11 @@ public class FindLeaks implements AutoCloseable {
     }
   }
 
+  /**
+   * Shuts down this instance and its executor.
+   *
+   * @throws InterruptedException if the current thread is interrupted
+   */
   @Override
   public void close() throws InterruptedException {
     executor.shutdown();
@@ -264,6 +331,15 @@ public class FindLeaks implements AutoCloseable {
     }
   }
 
+  /**
+   * Entry point for repeated command execution.
+   *
+   * <p>If args are empty, a local curl command is used.
+   *
+   * @param args command and arguments
+   * @throws InterruptedException if the current thread is interrupted
+   * @throws IOException if process or stream operations fail
+   */
   public static void main(String[] args)
   throws InterruptedException, IOException {
     if (args == null || args.length == 0) {
