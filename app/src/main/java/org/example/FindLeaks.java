@@ -16,10 +16,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public class FindLeaks implements AutoCloseable {
   static final long PROCESS_TERMINATION_TIMEOUT_MILLIS = 200;
+  static final long PROCESS_COMPLETION_TIMEOUT_MILLIS = 2000;
   static final long EXECUTOR_TERMINATION_TIMEOUT_MILLIS = 2000;
+  static final long STREAM_READ_TIMEOUT_MILLIS = 2000;
 
   static class StreamEater implements Callable<String> {
     final private InputStream inputStream;
@@ -105,9 +108,26 @@ public class FindLeaks implements AutoCloseable {
       ) {
         Future<String> out = executor.submit(new StreamEater(inputStream));
         Future<String> err = executor.submit(new StreamEater(errStream));
-        process.waitFor();
-        System.err.print(err.get());
-        return out.get();
+        if (process.waitFor(PROCESS_COMPLETION_TIMEOUT_MILLIS,
+          TimeUnit.MILLISECONDS) == false) {
+          throw new IOException(
+            "process completion timeout: " + processIdentity(process)
+          );
+        }
+        try {
+          System.err.print(err.get(STREAM_READ_TIMEOUT_MILLIS,
+            TimeUnit.MILLISECONDS));
+          return out.get(STREAM_READ_TIMEOUT_MILLIS,
+            TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+          out.cancel(true);
+          err.cancel(true);
+          throw new IOException(
+            "stream read timeout after process completion: "
+            + processIdentity(process),
+            e
+          );
+        }
       }
     } finally {
       if (process != null) {
