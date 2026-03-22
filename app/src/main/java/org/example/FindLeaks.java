@@ -95,7 +95,7 @@ public class FindLeaks implements AutoCloseable {
     );
   }
 
-  public String runCommand(String[] args) throws IOException, InterruptedException, ExecutionException {
+  public String runCommand(String[] args) throws IOException, InterruptedException {
     ProcessBuilder processBuilder = new ProcessBuilder(Arrays.asList(args));
     Process  process = null;
     try {
