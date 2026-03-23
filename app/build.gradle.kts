@@ -29,8 +29,14 @@ dependencies {
 
 checkstyle {
     toolVersion = "8.45.1"
-    configFile = rootProject.file("config/checkstyle/checkstyle.xml")
     isIgnoreFailures = false
+}
+
+tasks.withType<Checkstyle>().configureEach {
+    config = resources.text.fromArchiveEntry(
+        configurations.checkstyle.get().singleFile,
+        "google_checks.xml"
+    )
 }
 
 spotbugs {
